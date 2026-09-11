@@ -1,0 +1,5 @@
+# Plaintext program. Only the encrypted docs/vault.json is committed.
+vault/
+*.dev.json
+node_modules/
+.playwright-mcp/

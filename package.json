@@ -1,0 +1,11 @@
+{
+  "name": "arise",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "restore": "node scripts/build.mjs --restore",
+    "passphrase": "node scripts/passphrase.mjs",
+    "test": "node scripts/test.mjs"
+  }
+}
