@@ -52,6 +52,11 @@ export function flagsOf(P, w) {
 
 export const easyWeek = f => f.deload || f.holiday;
 
+// A phase's template, unless the week has its own (the warm-up weeks).
+export function templateOf(P, ph, w) {
+  return (P.weekTemplates && P.weekTemplates[w]) || ph.template;
+}
+
 const hasCore = (P, id) => P.sessions[id].blocks.some(b => b.type === 'core');
 
 // Core rotations cycle A→D continuously across weeks, so a 3-core-day
@@ -90,7 +95,7 @@ export function resolve(P, date, override) {
   }
   const ph = phaseOf(P, w);
   if (!ph || ph.locked) return { kind: 'locked', w, date, ph };
-  const tpl = P.templates[ph.template];
+  const tpl = P.templates[templateOf(P, ph, w)];
   const dflt = dowOf(date);
   const slot = Number.isInteger(override) && override >= 0 && override < 7 ? override : dflt;
   const sid = tpl[slot];

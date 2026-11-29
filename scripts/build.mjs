@@ -58,6 +58,12 @@ export function validate(P) {
     if (!p.locked && !P.templates[p.template]) errs.push(`phase ${p.id} references missing template ${p.template}`);
     if (!p.locked && !P.nutrition.plans[p.nutrition]) errs.push(`phase ${p.id} references missing nutrition plan ${p.nutrition}`);
   }
+  for (const [w, t] of Object.entries(P.weekTemplates || {})) {
+    if (!P.templates[t]) errs.push(`week ${w} references missing template ${t}`);
+  }
+  for (const p of P.phases) {
+    if (p.mentor && !P.mentors?.[p.mentor]) errs.push(`phase ${p.id} references missing mentor ${p.mentor}`);
+  }
   return errs;
 }
 

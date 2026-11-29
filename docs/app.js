@@ -17,18 +17,45 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 const shortDate = s => { const d = T.parseD(s); return `${d.getDate()} ${MON[d.getMonth()]}`; };
 const longDate = s => `${T.DAYS[T.dowOf(s)]} ${shortDate(s)}`;
 const app = () => document.getElementById('app');
+const RANK_ART = { recruit: 1, trainee: 2, scout: 3, vanguard: 4, beyond: 5 };
+const artFor = ph => `art/rank-${RANK_ART[ph?.theme] || 1}-${ph?.theme || 'recruit'}.webp`;
+const phaseNow = () => { const w = T.weekOf(P, today()); return w >= 1 ? T.phaseOf(P, Math.min(w, 24)) : P.phases[0]; };
+function applyTheme() {
+  document.documentElement.dataset.rank = String(RANK_ART[phaseNow().theme] || 1);
+}
+// Same line all day, a different one tomorrow.
+function lineOf(m, d) {
+  let h = 0;
+  for (const c of d + m.name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return m.lines[h % m.lines.length];
+}
+function mentorCard(id, d) {
+  const m = P.mentors && P.mentors[id];
+  if (!m) return '';
+  const initial = m.name.replace(/^(Captain|Dr\.)\s+/, '')[0];
+  return `<aside class="mentor" aria-label="${esc(m.name)}, ${esc(m.role)}">
+    <span class="mentor-face"><span class="mentor-mono" aria-hidden="true">${esc(initial)}</span><img src="${esc(m.img)}" alt="" loading="lazy" onerror="this.remove()"></span>
+    <div class="mentor-body"><p class="mentor-name">${esc(m.name)}<small>${esc(m.role)}</small></p><p class="mentor-line">${esc(lineOf(m, d))}</p></div>
+  </aside>`;
+}
+function mentorForDay(pl) {
+  if (pl.kind !== 'session') return 'halvard';
+  if (pl.s.zone === 'rest') return 'isak';
+  if (pl.s.blocks.some(b => b.type === 'lift')) return 'halvard';
+  return 'tomas';
+}
 const typeLabel = t => ({ train: 'Training day', light: 'Light day', maintenance: 'Maintenance' })[t] || '';
 
 const ICON = {
   left: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
   right: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
-  today: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16"/><path d="M12 8v5M12 15.5v1"/></svg>',
+  today: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M12 6v3M5.6 9.6l1.8 1.8M18.4 9.6l-1.8 1.8"/></svg>',
   week: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',
   fuel: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c.8 3.5 5 5.2 5 10a5 5 0 0 1-10 0c0-2.6 1.6-3.8 2.3-5.6 1.2 1 1.7 2.3 1.7 3.6 1.2-2 1.6-4.8 1-8z"/></svg>',
-  status: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3.5V12c0 4.6-3.3 7.8-8 9-4.7-1.2-8-4.4-8-9V6.5z"/><path d="M9 12l2 2 4-4"/></svg>',
+  status: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20l6-9 4 5 3-4 5 8z"/><circle cx="17" cy="6" r="2"/></svg>',
   codex: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4M8 12h8M8 16h5"/></svg>',
 };
-const TABS = [['today', 'Today'], ['week', 'Week'], ['fuel', 'Fuel'], ['status', 'Status'], ['codex', 'Codex']];
+const TABS = [['today', 'Today'], ['week', 'Week'], ['fuel', 'Fuel'], ['status', 'Journey'], ['codex', 'Notes']];
 
 // ───────────────────────────── device log (localStorage, this device only)
 
@@ -195,8 +222,8 @@ const notice = (kind, text) => `<p class="notice notice-${kind}">${esc(text)}</p
 function banners(pl) {
   if (pl.kind !== 'session') return '';
   const f = pl.flags, c = P.copy, out = [];
-  if (f.holiday) out.push(notice('monarch', c.holidayBanner));
-  else if (f.deload) out.push(notice('monarch', c.deloadBanner));
+  if (f.holiday) out.push(notice('warm', c.holidayBanner));
+  else if (f.deload) out.push(notice('warm', c.deloadBanner));
   if (f.test) out.push(notice('sys', c.testBanner));
   if (f.panel) out.push(notice('red', c.panelBanner));
   return out.join('');
@@ -209,15 +236,27 @@ function warnFor(pl) {
   return pl.s.warn;
 }
 
+function hero(ph, sub = '') {
+  ph ||= phaseNow();
+  const grad = P.goals[0];
+  const left = T.diffDays(grad.date, today());
+  return `<section class="hero hero-${RANK_ART[ph.theme] || 1}" style="--art:url('${artFor(ph)}')">
+    <div class="hero-in">
+      <p class="hero-rank"><span>Rank ${esc(ph.rank)}</span>${esc(ph.name)}</p>
+      <p class="hero-sub">${esc(sub || (left > 0 ? `${left} days to ${grad.name.toLowerCase()}` : grad.name))}</p>
+    </div>
+  </section>`;
+}
+
 function dayHeader(d, pl) {
   let meta = '';
   if (pl.kind === 'prologue' || pl.kind === 'before') {
     const n = T.diffDays(P.start, d);
-    meta = `Prologue, ${n} day${n === 1 ? '' : 's'} to week 1`;
+    meta = `Day zero, ${n} day${n === 1 ? '' : 's'} to week 1`;
   } else if (pl.kind === 'locked') {
-    meta = pl.ph ? `Week ${pl.w}, ${pl.ph.name}` : `Week ${pl.w}, after the arc`;
+    meta = pl.ph ? `Week ${pl.w}, ${pl.ph.name}` : `Week ${pl.w}, after graduation`;
   } else {
-    meta = `Week ${pl.w} of 24, ${pl.ph.name}`;
+    meta = `Week ${pl.w} of 24, ${pl.s.name}`;
   }
   const isToday = d === today();
   return `<header class="dayhead">
@@ -237,14 +276,17 @@ function questWindow(d, pl) {
   const got = gs.filter(g => g.have >= g.need).length;
   const done = got === gs.length;
   const name = pl.kind === 'prologue' ? pl.name : pl.s.name;
-  const cls = ['win', 'quest', done && 'is-done', S.fresh && 'materialize', S.levelup && 'levelup'].filter(Boolean).join(' ');
-  return `<section class="${cls}" aria-label="Daily quest">
-    <div class="win-head"><span class="bang" aria-hidden="true">!</span><span class="win-title">Quest info</span><span class="win-count">${got}/${gs.length}</span></div>
-    <p class="quest-call">[Daily Quest: <b>${esc(name)}</b> has arrived.]</p>
-    <p class="quest-goals-label">Goals</p>
+  const cls = ['win', 'quest', done && 'is-done', S.fresh && 'enter', S.levelup && 'levelup'].filter(Boolean).join(' ');
+  const pct = Math.round(got / gs.length * 100);
+  const held = level() - 1;
+  return `<section class="${cls}" aria-label="Today's orders">
+    <div class="ring-row">
+      <div class="ring" style="--p:${pct}" role="img" aria-label="${got} of ${gs.length} done"><b>${got}<small>/${gs.length}</small></b></div>
+      <div><p class="win-title">Today's orders</p><p class="quest-call">${esc(name)}</p></div>
+    </div>
     <ul class="goals">${gs.map(goalRow).join('')}</ul>
     ${done
-      ? `<p class="quest-done">Quest complete. You are now level ${level()}.</p>`
+      ? `<p class="quest-done">Day held. ${held} day${held === 1 ? '' : 's'} held so far.</p>`
       : `<p class="quest-warn">${esc(warnFor(pl))}</p>`}
   </section>`;
 }
@@ -260,7 +302,7 @@ function goalRow(g) {
     ? `<span class="goal-steps">${g.steps.map(n =>
         `<button class="step" data-act="qty" data-g="${g.id}" data-n="${n}" aria-label="${n > 0 ? 'Add' : 'Remove'} ${Math.abs(n)} ${g.unit === 'g' ? 'grams' : 'litres'} of ${g.label.toLowerCase()}">${n > 0 ? '+' : '−'}${Math.abs(n)}</button>`).join('')}</span>`
     : '';
-  return `<li class="goal${ok ? ' ok' : ''}">${label}${steps}<span class="goal-ctr">[${f(g.have)}/${f(g.need)}${g.unit ? ' ' + g.unit : ''}]</span></li>`;
+  return `<li class="goal${ok ? ' ok' : ''}">${label}${steps}<span class="goal-ctr">${f(g.have)} / ${f(g.need)}${g.unit ? ' ' + g.unit : ''}</span></li>`;
 }
 
 function fuelStrip(pl) {
@@ -384,16 +426,16 @@ function viewToday() {
   const d = S.date;
   const pl = planFor(d);
   const head = dayHeader(d, pl);
-  if (pl.kind === 'before') return head + notice('sys', 'The System opens on Friday 11 September.');
+  if (pl.kind === 'before') return head + notice('sys', `Day zero is ${longDate(Object.keys(P.prologueDays).sort()[0])}.`);
   if (pl.kind === 'locked') {
     return head + `<section class="win locked">
-      <div class="win-head"><span class="bang" aria-hidden="true">!</span><span class="win-title">Gate locked</span></div>
-      <p class="quest-call">[${esc(pl.ph ? pl.ph.name : 'Beyond the arc')}]</p>
+      <p class="win-title">Not written yet</p>
+      <p class="quest-call">${esc(pl.ph ? pl.ph.name : 'After graduation')}</p>
       <p class="muted">${esc(P.copy.lockedPhase)}</p>
       ${pl.ph ? `<p class="fine">${esc(pl.ph.summary)}</p>` : ''}
     </section>` + quickLog(d);
   }
-  return head + banners(pl) + questWindow(d, pl) + fuelStrip(pl)
+  return hero(pl.ph) + head + banners(pl) + mentorCard(mentorForDay(pl), d) + questWindow(d, pl) + fuelStrip(pl)
     + (pl.kind === 'prologue' ? prologueBody(d, pl) : sessionBody(d, pl)) + quickLog(d);
 }
 
@@ -401,7 +443,7 @@ function viewToday() {
 
 function arc(w) {
   return `<section class="sect">
-    <div class="sect-head"><h2>The arc</h2></div>
+    <div class="sect-head"><h2>The ranks</h2></div>
     <ol class="arc">${P.phases.map(p => {
       const state = w > p.weeks[1] ? 'past' : w >= p.weeks[0] ? 'now' : 'next';
       const range = `${shortDate(T.weekMonday(P, p.weeks[0]))} – ${shortDate(T.addDays(T.weekMonday(P, p.weeks[1]), 6))}`;
@@ -431,11 +473,11 @@ function viewWeek() {
       <span class="wk-name">${esc(pl.s.name)}${pl.slot !== pl.dflt ? '<small>Swapped</small>' : ''}</span>
       ${zoneChip(pl.s.zone)}
       <span class="wk-kcal">${fmt(pl.fuel.kcal)}</span>
-      <span class="wk-state">${qd ? '<span aria-label="Quest complete">◆</span>' : done ? '<span aria-label="Session done">✓</span>' : ''}</span>
+      <span class="wk-state">${qd ? '<span aria-label="Day held">◆</span>' : done ? '<span aria-label="Session done">✓</span>' : ''}</span>
     </button></li>`;
   }).join('');
 
-  const tpl = P.templates[ph.template];
+  const tpl = P.templates[T.templateOf(P, ph, w)];
   const ids = [...new Set(tpl)];
   const lifts = [...new Set(ids.flatMap(id => P.sessions[id].blocks.filter(b => b.type === 'lift').map(b => P.lifts[b.ref].name)))];
   const cores = tpl.map((id, i) => P.sessions[id].blocks.some(b => b.type === 'core') ? `${T.DAYS[i]} ${T.coreLetter(P, tpl, i, w)}` : null).filter(Boolean);
@@ -503,8 +545,32 @@ function viewFuel() {
     </section>`;
   }
 
-  return head + `<section class="win fuel">
-      <div class="win-head"><span class="bang" aria-hidden="true">!</span><span class="win-title">Fuel</span><span class="win-count">${typeLabel(f.type)}</span></div>
+  const skim = LOG.meta.milk === 'skim';
+  const items = N.smoothie.items.map(it => skim && it.alt ? { ...it, ...it.alt, amount: it.amount } : it);
+  const tot = items.reduce((a, i) => ({ kcal: a.kcal + i.kcal, p: a.p + i.p, c: a.c + i.c, f: a.f + i.f }), { kcal: 0, p: 0, c: 0, f: 0 });
+  const smoothie = `<section class="sect">
+      <div class="sect-head"><h2>The smoothie</h2><span class="sect-aside">${esc(N.feeds[0].when)}</span></div>
+      <div class="card smoothie">
+        <p class="sm-tot"><b>${fmt(tot.kcal)}</b><small>kcal</small><span>P ${fmt(tot.p)}</span><span>C ${fmt(tot.c)}</span><span>F ${fmt(tot.f)}</span></p>
+        <div class="seg" role="group" aria-label="Milk">
+          <button class="seg-b" data-act="milk" data-v="whole" aria-pressed="${!skim}">Whole milk</button>
+          <button class="seg-b" data-act="milk" data-v="skim" aria-pressed="${skim}">Skim milk</button>
+        </div>
+        <ul class="sm-list">${items.map(i => `<li><span class="sm-name">${esc(skim && i.alt ? i.alt.name : i.name)}<small>${esc(i.amount)}</small></span><span class="sm-n">${fmt(i.kcal)}<small>kcal</small></span><span class="sm-n">${fmt(i.p, i.p < 10 ? 1 : 0)}<small>g P</small></span></li>`).join('')}</ul>
+        <p class="fine">${esc(N.smoothie.note)}</p>
+      </div>
+    </section>`;
+  const proteins = `<section class="sect">
+      <div class="sect-head"><h2>Protein swaps</h2><span class="sect-aside">Any of these for lunch or dinner</span></div>
+      <ul class="swaps">${N.proteins.map(x => `<li class="card"><p class="sw-name">${esc(x.name)}<small>${esc(x.portion)}</small></p><p class="sw-n"><b>${x.p} g</b> protein · ${fmt(x.kcal)} kcal</p><p class="fine">${esc(x.note)}</p></li>`).join('')}</ul>
+    </section>`;
+  const plates = `<section class="sect">
+      <div class="sect-head"><h2>Plates</h2><span class="sect-aside">Raw weights unless it says cooked</span></div>
+      <div class="plates">${N.plates.map(pt => `<div class="card plate"><p class="plate-name">${esc(pt.name)}</p><ul>${pt.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul><p class="plate-n">≈ ${fmt(pt.kcal)} kcal · ${pt.p} g protein</p></div>`).join('')}</div>
+    </section>`;
+
+  return head + mentorCard('mira', d) + `<section class="win fuel">
+      <div class="win-head"><span class="win-title">Today's fuel</span><span class="win-count">${typeLabel(f.type)}</span></div>
       <p class="kcal-big">${fmt(f.kcal)}<small>kcal</small></p>
       ${bar('p', 'Protein', x.protein || 0, f.p, 'g')}
       <div class="steps-row">${[-10, 10, 25].map(n => `<button class="step" data-act="qty" data-g="protein" data-n="${n}" aria-label="${n > 0 ? 'Add' : 'Remove'} ${Math.abs(n)} grams of protein">${n > 0 ? '+' : '−'}${Math.abs(n)} g</button>`).join('')}</div>
@@ -517,6 +583,9 @@ function viewFuel() {
       <div class="sect-head"><h2>The structure</h2><span class="sect-aside">Tick a feed to add its protein</span></div>
       <ol class="feeds">${feeds}</ol>
     </section>
+    ${smoothie}
+    ${plates}
+    ${proteins}
     ${week}
     <section class="sect">
       <div class="sect-head"><h2>Why it's built this way</h2></div>
@@ -583,7 +652,7 @@ function viewStatus() {
   const t = today();
   const w = T.weekOf(P, t);
   const ph = w >= 1 ? T.phaseOf(P, w) : null;
-  const rank = ph ? ph.rank : 'E';
+  const rank = ph ? ph.rank : 'I';
   const a = avg7(t);
   const start = P.startWeightKg;
   const planNow = T.planKg(P, Math.max(0, T.diffDays(t, P.start)));
@@ -617,22 +686,22 @@ function viewStatus() {
     <tbody>${P.tests.map(tt => `<tr><th scope="row">${esc(tt.name)}<small>${esc(tt.target)}</small></th>${weeks.map(k =>
       `<td><input data-chg="bench" data-w="${k}" data-t="${tt.id}" value="${esc(LOG.bench[k]?.[tt.id] ?? '')}" placeholder="${esc(tt.unit)}" aria-label="${esc(tt.name)}, week ${k}"></td>`).join('')}</tr>`).join('')}</tbody>
   </table></div>`;
-  const testDates = weeks.map(k => k === 0 ? 'week 0 is this weekend' : `wk ${k} is ${shortDate(T.weekMonday(P, k))}`).join(', ');
+  const testDates = weeks.map(k => k === 0 ? 'week 0 is day zero' : `wk ${k} is ${shortDate(T.weekMonday(P, k))}`).join(', ');
 
-  return `<section class="win status">
-      <div class="win-head"><span class="bang" aria-hidden="true">!</span><span class="win-title">Status</span></div>
+  return hero(ph, `Week ${Math.max(0, w)} of 24`) + `<section class="win status">
       <div class="st-grid">
         <div class="st-rank"><span>${rank}</span><small>Rank</small></div>
         <dl class="st-dl">
           <div><dt>Name</dt><dd>${esc(P.player.name)}</dd></div>
-          <div><dt>Level</dt><dd>${level()}</dd></div>
-          <div><dt>Title</dt><dd>${esc(ph ? ph.name : 'Prologue')}</dd></div>
+          <div><dt>Days held</dt><dd>${level() - 1}</dd></div>
+          <div><dt>Rank</dt><dd>${esc(ph ? ph.name : 'Day zero')}</dd></div>
           <div><dt>Week</dt><dd>${Math.max(0, w)} of 24</dd></div>
         </dl>
       </div>
       ${gates(w)}
-      <p class="fine">Rank rises with each phase: E, D, C, B, then A for the frame. Level goes up by one for every day you clear the full quest.</p>
+      <p class="fine">Five ranks, Recruit to Beyond the Walls, one per block. A day counts as held when every one of today's orders is ticked.</p>
     </section>
+    ${mentorCard('tomas', t)}
     <section class="sect"><div class="cds">${cds}</div></section>
     <section class="sect">
       <div class="sect-head"><h2>Bodyweight</h2><span class="sect-aside">Plan today ${fmt(planNow, 1)} kg</span></div>
@@ -650,7 +719,7 @@ function viewStatus() {
     <section class="sect">
       <div class="sect-head"><h2>Benchmarks</h2></div>
       ${bench}
-      <p class="fine">Test on a fresh day: ${testDates}. Protocols are under each test name in the Codex.</p>
+      <p class="fine">Test on a fresh day: ${testDates}. Protocols are in Notes, under Benchmark protocols.</p>
     </section>`;
 }
 
@@ -718,7 +787,8 @@ function viewCodex() {
     </div>`;
 
   const badge = hits.size ? `<span class="badge">${hits.size} triggered</span>` : '';
-  return `<header class="pagehead"><h1>Codex</h1><p class="dayhead-meta">The rules, the reasons, and your health numbers.</p></header>
+  return `<header class="pagehead"><h1>Notes</h1><p class="dayhead-meta">The rules, the reasons, and your health numbers.</p></header>
+    ${mentorCard('isak', t)}
     ${sec('stall', 'When it stalls', rules, hits.size > 0, badge)}
     ${sec('health', P.labels.health, health)}
     ${sec('streak', P.labels.streak, streak)}
@@ -744,6 +814,7 @@ function render() {
   const view = { today: viewToday, week: viewWeek, fuel: viewFuel, status: viewStatus, codex: viewCodex }[S.view];
   // Keep <details> open state across re-renders on the Codex page.
   const open = [...document.querySelectorAll('details.codex[open]')].map(d => d.id);
+  applyTheme();
   app().innerHTML = view();
   open.forEach(id => document.getElementById(id)?.setAttribute('open', ''));
   renderTabs();
@@ -807,12 +878,13 @@ const ACT = {
     const blob = new Blob([JSON.stringify(LOG, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `arise-log-${today()}.json`;
+    a.download = `tatakae-log-${today()}.json`;
     document.body.append(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   },
+  milk: el => { if (el.dataset.v === 'skim') LOG.meta.milk = 'skim'; else delete LOG.meta.milk; },
   lock: async () => { if (VAULT) await keyDel(VAULT.salt); location.reload(); },
 };
 
@@ -854,7 +926,7 @@ const CHG = {
       LOG.meta = { ...LOG.meta, ...(x.meta || {}) };
       toast(`Imported ${Object.keys(x.days).length} days.`);
     } catch {
-      toast("That file isn't an ARISE log export.");
+      toast("That file isn't a log export from this app.");
     }
   },
 };
@@ -865,7 +937,7 @@ async function mutate(fn) {
   saveLog();
   if (!before && questDone(S.date)) {
     S.levelup = true;
-    toast(`Quest complete. Level ${level()}.`, 'levelup');
+    toast('Day held. Tatakae.', 'levelup');
   }
   render();
 }
@@ -906,10 +978,10 @@ function wire() {
 function renderGate(err = '') {
   document.getElementById('tabs').hidden = true;
   app().innerHTML = `<section class="gate">
-    <p class="gate-mark" aria-hidden="true">ARISE</p>
-    <form class="win quest materialize" id="gate-form">
-      <div class="win-head"><span class="bang" aria-hidden="true">!</span><span class="win-title">Notification</span></div>
-      <p class="quest-call">[A key is required to access the System.]</p>
+    <p class="gate-mark">Tatakae</p>
+    <p class="gate-sub">Beyond the walls by May.</p>
+    <form class="win enter" id="gate-form">
+      <p class="quest-call">Enter your key to open the plan.</p>
       <label class="gate-label" for="gate-key">Key</label>
       <input id="gate-key" name="key" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required>
       <label class="gate-remember"><input type="checkbox" id="gate-remember" checked> Remember on this device</label>

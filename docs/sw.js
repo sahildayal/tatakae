@@ -1,7 +1,7 @@
 // Network first, cache as fallback: updates land immediately when online,
 // and the gym basement with no signal still gets the last good copy.
-const CACHE = 'arise-v1';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'plan.js', 'vault.json', 'manifest.webmanifest', 'icon.svg'];
+const CACHE = 'tatakae-v3';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'plan.js', 'vault.json', 'manifest.webmanifest', 'favicon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
