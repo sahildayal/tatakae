@@ -1,4 +1,4 @@
-# Tatakae (repo: ARISE)
+# Tatakae
 
 A private training dashboard, served from GitHub Pages. Rank art and mentor portraits go in `docs/art/` as `.webp` (see `~/.arise/tatakae-art-prompts.md`); the app falls back to painted gradients until they exist.
 
